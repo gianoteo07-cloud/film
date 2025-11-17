@@ -22,5 +22,30 @@ export const OmdbService = {
 		const data = await res.json();
 		if (data.Response === 'False') throw new Error(data.Error || 'Non trovato');
 		return data;
+	},
+
+	async getPopular() {
+		// Carica film da ricerche comuni
+		const queries = ['movie', 'action', 'drama', 'science'];
+		const allMovies: any[] = [];
+		const seen = new Set<string>();
+
+		for (const q of queries) {
+			try {
+				const data = await this.searchByTitle(q);
+				const details = await Promise.all(
+					(data.Search || []).slice(0, 3).map((s: any) => this.getById(s.imdbID).catch(() => null))
+				);
+				details.filter(Boolean).forEach((m: any) => {
+					if (m && !seen.has(m.imdbID)) {
+						allMovies.push(m);
+						seen.add(m.imdbID);
+					}
+				});
+			} catch (e) {
+				console.error('Error fetching popular movies:', e);
+			}
+		}
+		return allMovies;
 	}
 };

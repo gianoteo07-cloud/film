@@ -75,6 +75,7 @@ let movies: any[] = [];
 function showLoading(show: boolean) {
 	if (loading) loading.classList.toggle('hidden', !show);
 }
+
 function showError(msg?: string) {
 	if (!errorBox) return;
 	if (msg) {
@@ -83,6 +84,11 @@ function showError(msg?: string) {
 	} else {
 		errorBox.classList.add('hidden');
 	}
+}
+
+function escapeHtml(s: any): string {
+	if (s === null || s === undefined) return '';
+	return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
 }
 
 searchForm?.addEventListener("submit", async (e) => {
@@ -98,6 +104,7 @@ homeBtn?.addEventListener("click", () => {
 	if (searchInput) searchInput.value = "";
 	if (genreFilter) genreFilter.selectedIndex = 0;
 	showError();
+	loadPopularMovies();
 });
 
 genreFilter?.addEventListener("change", () => renderMovies());
@@ -126,6 +133,23 @@ async function fetchMovies(query: string) {
 	}
 }
 
+async function loadPopularMovies() {
+	showLoading(true);
+	showError();
+	try {
+		movies = await OmdbService.getPopular();
+		console.log('Popular movies loaded:', movies.length);
+		fillGenreFilter();
+		renderMovies();
+		if (movies.length === 0) showError('Nessun film disponibile');
+	} catch (err: any) {
+		console.error('Error loading popular movies:', err);
+		showError(err?.message || 'Errore nel caricamento film');
+	} finally {
+		showLoading(false);
+	}
+}
+
 function fillGenreFilter() {
 	if (!genreFilter) return;
 	const set = new Set<string>();
@@ -143,22 +167,25 @@ function renderMovies() {
 	if (!moviesGrid) return;
 	const filter = genreFilter?.value || '';
 	const filtered = filter ? movies.filter((m) => m?.Genre?.includes(filter)) : movies;
-	moviesGrid.innerHTML = filtered.map((movie) => {
-		const poster = movie.Poster !== 'N/A' ? movie.Poster : 'https://via.placeholder.com/300x450?text=No+Poster';
-		return `
-		<div class="relative bg-gray-900/70 border border-gray-700 rounded-2xl shadow-xl overflow-hidden cursor-pointer group hover:scale-105 transition-transform">
-		  <img src="${poster}" alt="${escapeHtml(movie.Title)}" class="w-full object-contain group-hover:opacity-60 transition duration-300" />
-		  <div class="absolute inset-0 bg-black/90 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-4">
-			<div>
-			  <h2 class="text-xl font-bold text-cyan-400 mb-1">${escapeHtml(movie.Title)}</h2>
-			  <p class="text-sm text-gray-300 mb-2">${escapeHtml(movie.Year)} • ${escapeHtml(movie.Genre || '')}</p>
-			  ${movie.Runtime ? `<p class='text-gray-400'>🕒 Durata: ${escapeHtml(movie.Runtime)}</p>` : ''}
-			  ${movie.imdbRating ? `<p class='text-yellow-400'>⭐ IMDb: ${escapeHtml(movie.imdbRating)}</p>` : ''}
-			</div>
-			${movie.Plot ? `<p class='text-sm text-gray-300 italic line-clamp-4'>"${escapeHtml(movie.Plot)}"</p>` : ''}
-		  </div>
-		</div>`;
-	}).join('');
+	
+	moviesGrid.innerHTML = filtered.length > 0
+		? filtered.map((movie) => {
+			const poster = movie.Poster !== 'N/A' ? movie.Poster : 'https://via.placeholder.com/300x450?text=No+Poster';
+			return `
+			<div class="relative bg-gray-900/70 border border-gray-700 rounded-2xl shadow-xl overflow-hidden cursor-pointer group hover:scale-105 transition-transform">
+			  <img src="${poster}" alt="${escapeHtml(movie.Title)}" class="w-full object-contain group-hover:opacity-60 transition duration-300" />
+			  <div class="absolute inset-0 bg-black/90 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-4">
+				<div>
+				  <h2 class="text-xl font-bold text-cyan-400 mb-1">${escapeHtml(movie.Title)}</h2>
+				  <p class="text-sm text-gray-300 mb-2">${escapeHtml(movie.Year)} • ${escapeHtml(movie.Genre || '')}</p>
+				  ${movie.Runtime ? `<p class='text-gray-400'>🕒 Durata: ${escapeHtml(movie.Runtime)}</p>` : ''}
+				  ${movie.imdbRating ? `<p class='text-yellow-400'>⭐ IMDb: ${escapeHtml(movie.imdbRating)}</p>` : ''}
+				</div>
+				${movie.Plot ? `<p class='text-sm text-gray-300 italic line-clamp-4'>"${escapeHtml(movie.Plot)}"</p>` : ''}
+			  </div>
+			</div>`;
+		}).join('')
+		: '<div class="col-span-full text-center text-gray-400">Nessun film trovato con questo genere</div>';
 }
 
 window.addEventListener("scroll", () => {
@@ -167,8 +194,7 @@ window.addEventListener("scroll", () => {
 });
 scrollTopBtn?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
 
-// semplice escaping per sicurezza HTML
-function escapeHtml(s: any) {
-	if (s === null || s === undefined) return '';
-	return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
-}
+// Carica film all'avvio della pagina
+window.addEventListener('DOMContentLoaded', () => {
+	loadPopularMovies();
+});
